@@ -1,11 +1,11 @@
-FROM python:3.12-slim AS builder
+FROM python:3.14-slim AS builder
 WORKDIR /app
 COPY pyproject.toml .
 RUN pip install --no-cache-dir build && pip install --no-cache-dir hatchling
 COPY . .
 RUN pip wheel --no-cache-dir --no-deps --wheel-dir /app/wheels -e .
 
-FROM python:3.12-slim
+FROM python:3.14-slim
 WORKDIR /app
 ENV IN_DOCKER=1
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
