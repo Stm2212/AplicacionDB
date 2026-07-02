@@ -8,7 +8,7 @@ license = { text = "MIT" }
 authors = [{ name = "IFTS N°14 - DesignTools" }]
 
 dependencies = [
-    "fastapi>=0.115.0,<0.137.0",
+    "fastapi>=0.115.0,<0.140.0",
     "uvicorn[standard]>=0.32.0",
     "motor>=3.6.0",
     "asyncio-mqtt>=0.16.0",
