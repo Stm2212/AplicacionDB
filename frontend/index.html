@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IFTS N°14 - Dashboard IoT</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="container">
+
+    <div class="topbar">
+        <div class="brand">
+            <div class="logo">
+                <img src="./static/img/logo.png" alt="Logo IFTS 14">
+            </div>
+            <div class="title">
+                <h1>DataBase by IFTSN14</h1>
+                <p>Monitoreo Ambiental Inteligente</p>
+            </div>
+        </div>
+        <div class="actions">
+            <div class="actions-group" id="group-public" style="display:none">
+                <button class="btn btn-orange" onclick="refreshData()">Actualizar</button>
+                <button class="btn btn-blue" id="btn-add-random" onclick="agregarRandom()">Agregar Random</button>
+            </div>
+            <div class="actions-group" id="group-admin" style="display:none">
+                <button class="btn btn-cyan" id="btn-sensors" onclick="openSensorModal()" style="display:none">Mis Dispositivos</button>
+                <button class="btn btn-green" onclick="leerESP32()">Leer ESP32</button>
+                <button class="btn btn-red" id="btn-purge" onclick="purgarTabla()" style="display:none">Purgar Tabla</button>
+            </div>
+            <div class="actions-group" id="group-auth">
+                <span id="ws-status" class="ws-status" title="Conectando..."></span>
+                <span id="user-info" class="user-info" style="display:none;cursor:pointer" onclick="openProfileModal()" title="Click para editar perfil"></span>
+                <button class="btn btn-purple" id="btn-admin-panel" onclick="openAdminPanel()" style="display:none">Admin</button>
+                <button class="btn btn-login" id="btn-login" onclick="mostrarLogin()">Iniciar Sesión</button>
+                <button class="btn btn-logout" id="btn-logout" onclick="cerrarSesion()" style="display:none">Cerrar Sesión</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="dashboard">
+        <div class="card">
+            <div class="card-title">Temperatura Actual</div>
+            <div class="big-number" id="temp-actual">--°C</div>
+            <div class="status">Sistema estable</div>
+        </div>
+        <div class="card">
+            <div class="card-title">Humedad Actual</div>
+            <div class="big-number" id="hum-actual">--%</div>
+            <div class="status">Humedad óptima</div>
+        </div>
+        <div class="card" id="stats-card">
+            <div class="card-title">Estadísticas Generales</div>
+            <div id="stats-content" class="stats-grid">
+                <div class="stat-item"><span class="stat-label">Total Lecturas</span><span class="stat-value">-</span></div>
+                <div class="stat-item"><span class="stat-label">Sensores Activos</span><span class="stat-value">-</span></div>
+                <div class="stat-item"><span class="stat-label">Temp Promedio</span><span class="stat-value">-</span></div>
+                <div class="stat-item"><span class="stat-label">Humedad Promedio</span><span class="stat-value">-</span></div>
+            </div>
+        </div>
+        <div class="card" id="company-card">
+            <div class="card-title" style="display:flex;justify-content:space-between;align-items:center">
+                <span>Información Empresarial</span>
+                <button class="btn btn-small btn-blue" id="btn-edit-company" style="display:none" onclick="editCompanyInfo()">Editar</button>
+            </div>
+            <div class="info-grid">
+                <div class="info-box"><h3>Direccion</h3><p id="ci-address">-</p></div>
+                <div class="info-box"><h3>Jefe a cargo</h3><p id="ci-manager">-</p></div>
+                <div class="info-box"><h3>Sucursal</h3><p id="ci-branch">-</p></div>
+                <div class="info-box"><h3>Empresa</h3><p id="ci-company">-</p></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="chart-card">
+        <div class="table-header">
+            <h2>Tendencia</h2>
+        </div>
+        <div class="chart-container">
+            <canvas id="chart-canvas"></canvas>
+        </div>
+    </div>
+
+    <div class="table-card">
+        <div class="table-header">
+            <h2>Datos Recientes</h2>
+            <div class="filters">
+                <select id="filter-sensor" class="filter-input" title="Filtrar por sensor">
+                    <option value="">Todos los sensores</option>
+                </select>
+                <input type="date" id="filter-start" class="filter-input" title="Fecha inicio">
+                <input type="date" id="filter-end" class="filter-input" title="Fecha fin">
+                <button class="btn btn-small btn-orange" onclick="applyFilters()">Filtrar</button>
+                <button class="btn btn-small btn-gray" onclick="resetFilters()">Limpiar</button>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Sensor</th>
+                        <th>Temperatura</th>
+                        <th>Humedad</th>
+                    </tr>
+                </thead>
+                <tbody id="tabla-datos">
+                    <tr><td colspan="4" class="status-msg">Cargando datos desde MongoDB...</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="pagination">
+            <button class="btn btn-page" id="btn-prev" onclick="cambiarPagina(-1)" disabled>Anterior</button>
+            <span id="page-info">Página 1</span>
+            <button class="btn btn-page" id="btn-next" onclick="cambiarPagina(1)" disabled>Siguiente</button>
+        </div>
+    </div>
+
+</div>
+
+<!-- Login / Register Modal -->
+<div class="modal-overlay" id="modal-login" style="display:none">
+    <div class="modal">
+        <div class="modal-header">
+            <h2 id="modal-title">Iniciar Sesión</h2>
+            <button class="modal-close" onclick="cerrarLogin()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label for="login-username">Usuario</label>
+                <input type="text" id="login-username" placeholder="Nombre de usuario">
+            </div>
+            <div class="form-group">
+                <label for="login-password">Contraseña</label>
+                <input type="password" id="login-password" placeholder="Contraseña">
+            </div>
+            <div class="form-group" id="register-fields" style="display:none">
+                <label for="login-fullname">Nombre Completo</label>
+                <input type="text" id="login-fullname" placeholder="Nombre completo">
+                <label for="login-email">Email</label>
+                <input type="email" id="login-email" placeholder="email@ejemplo.com">
+            </div>
+            <div id="login-error" class="error-msg" style="display:none"></div>
+            <div class="form-actions">
+                <button class="btn btn-blue" id="btn-login-submit" onclick="loginUsuario()">Ingresar</button>
+                <button class="btn btn-orange" id="btn-toggle-register" onclick="toggleRegistro()">Registrarse</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Sensor Management Modal -->
+<div class="modal-overlay" id="modal-sensores" style="display:none">
+    <div class="modal modal-wide">
+        <div class="modal-header">
+            <h2 id="sensor-modal-title">Mis Dispositivos</h2>
+            <button class="modal-close" onclick="closeSensorModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <!-- List view -->
+            <div id="sensor-list-view">
+                <div class="form-actions" style="margin-bottom:16px">
+                    <button class="btn btn-blue" onclick="showSensorForm(null)">+ Nuevo Dispositivo</button>
+                </div>
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Nombre</th>
+                                <th>Ubicación</th>
+                                <th>Tipo</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sensor-tabla-body"></tbody>
+                    </table>
+                </div>
+            </div>
+            <!-- Form view -->
+            <div id="sensor-form" style="display:none">
+                <input type="hidden" id="sensor-id">
+                <div class="form-group">
+                    <label for="sensor-name">Nombre</label>
+                    <input type="text" id="sensor-name" placeholder="Sensor Garage">
+                </div>
+                <div class="form-group">
+                    <label for="sensor-location">Ubicación</label>
+                    <input type="text" id="sensor-location" placeholder="Garage">
+                </div>
+                <div class="form-group">
+                    <label for="sensor-topic">Topic MQTT</label>
+                    <input type="text" id="sensor-topic" placeholder="sensor/garage">
+                </div>
+                <div class="form-group">
+                    <label for="sensor-type">Tipo</label>
+                    <select id="sensor-type" class="filter-input">
+                        <option value="temperature_humidity">Temperatura / Humedad</option>
+                    </select>
+                </div>
+                <div class="form-group checkbox-group">
+                    <label>
+                        <input type="checkbox" id="sensor-active" checked> Activo
+                    </label>
+                </div>
+                <div class="form-actions">
+                    <button class="btn btn-blue" onclick="saveSensor()">Guardar</button>
+                    <button class="btn btn-gray" onclick="cancelSensorForm()">Cancelar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Profile Modal -->
+<div class="modal-overlay" id="modal-profile" style="display:none">
+    <div class="modal">
+        <div class="modal-header">
+            <h2 id="profile-modal-title">Mi Perfil</h2>
+            <button class="modal-close" onclick="closeProfileModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label for="profile-fullname">Nombre Completo</label>
+                <input type="text" id="profile-fullname" placeholder="Nombre completo">
+            </div>
+            <div class="form-group">
+                <label for="profile-username">Usuario</label>
+                <input type="text" id="profile-username" placeholder="Nombre de usuario">
+            </div>
+            <div class="form-group">
+                <label for="profile-email">Email</label>
+                <input type="email" id="profile-email" placeholder="email@ejemplo.com">
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-blue" onclick="updateProfile()">Guardar Cambios</button>
+            </div>
+            <hr style="border-color:var(--border);margin:20px 0">
+            <div class="form-group">
+                <label for="profile-current-password">Contraseña Actual</label>
+                <input type="password" id="profile-current-password" placeholder="Contraseña actual">
+            </div>
+            <div class="form-group">
+                <label for="profile-new-password">Nueva Contraseña</label>
+                <input type="password" id="profile-new-password" placeholder="Nueva contraseña (mín. 6 caracteres)">
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-orange" onclick="changePassword()">Cambiar Contraseña</button>
+            </div>
+            <hr style="border-color:var(--border);margin:20px 0">
+            <div class="form-actions">
+                <button class="btn btn-red" onclick="deleteOwnAccount()" style="flex:0">Eliminar mi Cuenta</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Admin Panel Modal -->
+<div class="modal-overlay" id="modal-admin" style="display:none">
+    <div class="modal modal-wide">
+        <div class="modal-header">
+            <h2>Panel de Administración</h2>
+            <button class="modal-close" onclick="closeAdminPanel()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-actions" style="margin-bottom:16px">
+                <button class="btn btn-blue" onclick="showCreateUserForm()">+ Nuevo Usuario</button>
+            </div>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Nombre Completo</th>
+                            <th>Usuario</th>
+                            <th>Email</th>
+                            <th>Rol</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-users-tbody"></tbody>
+                </table>
+            </div>
+            <!-- Create/Edit User Form -->
+            <div id="admin-user-form" style="display:none;margin-top:20px">
+                <input type="hidden" id="admin-user-id">
+                <div class="form-group">
+                    <label for="admin-user-fullname">Nombre Completo</label>
+                    <input type="text" id="admin-user-fullname" placeholder="Nombre completo">
+                </div>
+                <div class="form-group">
+                    <label for="admin-user-username">Usuario</label>
+                    <input type="text" id="admin-user-username" placeholder="Nombre de usuario">
+                </div>
+                <div class="form-group">
+                    <label for="admin-user-email">Email</label>
+                    <input type="email" id="admin-user-email" placeholder="email@ejemplo.com">
+                </div>
+                <div class="form-group">
+                    <label for="admin-user-role">Rol</label>
+                    <select id="admin-user-role" class="filter-input"></select>
+                </div>
+                <div class="form-group" id="admin-user-password-group">
+                    <label for="admin-user-password">Contraseña</label>
+                    <input type="password" id="admin-user-password" placeholder="Contraseña (mín. 6 caracteres)">
+                </div>
+                <div class="form-actions">
+                    <button class="btn btn-blue" onclick="saveAdminUser()">Guardar</button>
+                    <button class="btn btn-gray" onclick="cancelAdminUserForm()">Cancelar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Company Info Edit Modal -->
+<div class="modal-overlay" id="modal-company" style="display:none">
+    <div class="modal">
+        <div class="modal-header">
+            <h2>Editar Información Empresarial</h2>
+            <button class="modal-close" onclick="closeCompanyModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label for="ci-input-company">Empresa</label>
+                <input type="text" id="ci-input-company" placeholder="Nombre de la empresa">
+            </div>
+            <div class="form-group">
+                <label for="ci-input-address">Dirección</label>
+                <input type="text" id="ci-input-address" placeholder="Dirección">
+            </div>
+            <div class="form-group">
+                <label for="ci-input-manager">Jefe a cargo</label>
+                <input type="text" id="ci-input-manager" placeholder="Jefe a cargo">
+            </div>
+            <div class="form-group">
+                <label for="ci-input-branch">Sucursal</label>
+                <input type="text" id="ci-input-branch" placeholder="Sucursal">
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-blue" onclick="saveCompanyInfo()">Guardar</button>
+                <button class="btn btn-gray" onclick="closeCompanyModal()">Cancelar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Toast container -->
+<div id="toast-container"></div>
+
+<script type="module" src="script.js"></script>
+</body>
+</html>

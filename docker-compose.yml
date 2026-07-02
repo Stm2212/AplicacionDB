@@ -1,0 +1,106 @@
+services:
+  mongodb:
+    image: mongo:7
+    container_name: iot-mongodb
+    ports: ["27017:27017"]
+    volumes: [mongo_data:/data/db]
+    restart: always
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh --quiet
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: iot-mosquitto
+    ports: ["1883:1883", "9001:9001"]
+    environment:
+      MQTT_USER: iot_device
+      MQTT_PASS: iot_pass
+    volumes:
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+      - ./docker/mosquitto.conf:/mosquitto/config/mosquitto.conf
+      - ./docker/mosquitto-entrypoint.sh:/docker-entrypoint.sh
+    entrypoint: ["sh", "/docker-entrypoint.sh"]
+    command: ["/usr/sbin/mosquitto", "-c", "/mosquitto/config/mosquitto.conf"]
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 5 sh -c 'mosquitto_pub -u \"$$MQTT_USER\" -P \"$$MQTT_PASS\" -t /health -n -p 1883 > /dev/null 2>&1' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  postgres:
+    image: postgres:16
+    container_name: iot-postgres
+    environment:
+      POSTGRES_DB: iot_users
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports: ["5432:5432"]
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    restart: always
+    healthcheck:
+      test: pg_isready -U postgres
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  backend:
+    build: { context: ., dockerfile: docker/Dockerfile }
+    container_name: iot-backend
+    expose: ["3001"]
+    env_file: .env
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+    container_name: iot-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v2.53
+    container_name: iot-prometheus
+    volumes:
+      - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    ports: ["9090:9090"]
+    depends_on: [backend]
+    restart: unless-stopped
+
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:11.1
+    container_name: iot-grafana
+    volumes:
+      - grafana_data:/var/lib/grafana
+    ports: ["3000:3000"]
+    depends_on: [prometheus]
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
+  postgres_data:
+  mosquitto_data:
+  mosquitto_log:
+  prometheus_data:
+  grafana_data:
